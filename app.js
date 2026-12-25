@@ -10,8 +10,9 @@ import { loadLastfm } from './lastfm-client.js';
 import { sessionText, parseSession, MAX_SESSION_FILE_BYTES } from './session.js';
 import { listeningInsights } from './insights.js';
 import { initAccounts } from './accounts.js';
-import { createPreservationTracker } from './preservation.js';
+import { createPreservationTracker, unsavedWork } from './preservation.js';
 import { initNavigation } from './navigation.js';
+import { truncateText, fitCanvasText } from './lib.js';
 
 const $ = selector => document.querySelector(selector);
 const navigate = initNavigation();
@@ -22,6 +23,14 @@ let manualService = 'spotify';
 let records = sampleRecords();
 let result = summarize(records);
 let manual = null;
+let appliedManualInputs = '';
+const manualInputs = () => JSON.stringify([...document.querySelectorAll('.manual-row')].map(row => [...row.querySelectorAll('input')].map(input => input.value)));
+const manualDirty = () => mode === 'manual' && manualInputs() !== appliedManualInputs;
+function syncManualEdits() {
+  const dirty = manualDirty();
+  unsavedWork.set('manual', dirty);
+  $('#manual-unapplied').hidden = !dirty || !manual;
+}
 let from = '', to = '';
 let importedNames = new Set();
 let occurrences = new Map();
@@ -53,14 +62,9 @@ const csvGuide = createCSVGuide({ lock: active => { guideBusy = active; syncBusy
 const busyChanged = () => document.dispatchEvent(new Event('payola:busy'));
 function syncBusy() { busy = importBusy || guideBusy; if ($('#event-format')) $('#event-format').disabled = busy || csvGuide.pending; busyChanged(); }
 const backups = createPreservationTracker();
-const warnBeforeLeaving = event => { event.preventDefault(); event.returnValue = ''; };
-let leaveWarning = false;
 function renderPreservation() {
   $('#unsaved-history').hidden = !backups.unsaved;
-  if (backups.unsaved === leaveWarning) return;
-  leaveWarning = backups.unsaved;
-  if (leaveWarning) window.addEventListener('beforeunload', warnBeforeLeaving);
-  else window.removeEventListener('beforeunload', warnBeforeLeaving);
+  unsavedWork.set('history', backups.unsaved);
 }
 const preservation = {
   get revision() { return backups.revision; },
@@ -120,6 +124,7 @@ function coverage() {
   return `${format(from || min)} – ${format(to || max)} · UTC`;
 }
 function render() {
+  syncManualEdits();
   $('#import-entry-note').hidden = mode !== 'sample';
   $('#view-badge').textContent = mode === 'sample' ? 'Fictional sample' : mode === 'routes' ? 'No history loaded' : mode === 'csv' ? youtubeActivity() ? 'Music-marked activity · unpriced' : 'CSV · unpriced' : mode === 'lastfm' ? 'Last.fm scrobbles' : mode === 'manual' ? 'Self-reported counts' : 'Imported history';
   backups.observe([mode, selectedService, records, manual, from, to, duplicateCount, lastfmAttribution, lastfmLoaded, activityAudit], mode !== 'sample' && mode !== 'routes' && (mode === 'manual' ? Boolean(manual) : records.length > 0));
@@ -357,7 +362,7 @@ function syncService() {
   renderAvailability();
 }
 function confirmDiscard() {
-  return !((mode !== 'sample' && (records.length || manual || lastfmLoaded || importedNames.size || restoredSession)) || busy || csvGuide.pending || lastfmController)
+  return !(manualDirty() || (mode !== 'sample' && (records.length || manual || lastfmLoaded || importedNames.size || restoredSession)) || busy || csvGuide.pending || lastfmController)
     || window.confirm('Replace the current view? This clears loaded history and cancels pending work. Download a session first to keep the full history. CSV summaries and images are not restorable backups.');
 }
 function requestMode(next) {
@@ -404,6 +409,7 @@ function setMode(next) {
     const row = document.createElement('div'); row.className = 'manual-row';
     row.append(...form.querySelectorAll('label')); fields.append(row); form.prepend(fields);
     form.querySelector('button').insertAdjacentHTML('afterend', '<button id="manual-add" class="text-button" type="button">Add another artist</button><p id="manual-feedback" role="status"></p>');
+    appliedManualInputs = manualInputs();
   }
   render();
 }
@@ -441,18 +447,21 @@ $('#input-panel').addEventListener('submit', event => {
   try {
     const entries = [...document.querySelectorAll('.manual-row')].map(row => ({ artist: row.querySelector('[name="artist"]').value, plays: Number(row.querySelector('[name="plays"]').value) }));
     manual = manualArtistsSummary(entries); manualService = selectedService;
+    appliedManualInputs = manualInputs();
     if (manualService !== 'spotify') manual.amount = null;
     $('#manual-feedback').textContent = `${number(manual.plays)} self-reported plays across ${manual.artists.length} artists. Duplicate exact names are combined; dates and duration remain unknown.`;
     render(); notify('Your Payola Reciept is ready.');
   } catch (error) { $('#manual-feedback').textContent = error.message; notify(error.message); }
 });
+$('#input-panel').addEventListener('input', event => { if (event.target.closest('#manual-form')) syncManualEdits(); });
 $('#input-panel').addEventListener('click', event => {
   if (event.target.id === 'manual-add') {
     if (document.querySelectorAll('.manual-row').length >= 100) { notify('Maximum 100 artist rows.'); return; }
     $('#manual-rows').insertAdjacentHTML('beforeend', manualRow());
     $('#manual-rows .manual-row:last-child input').focus();
+    syncManualEdits();
   }
-  if (event.target.matches('[data-remove-manual]')) event.target.closest('.manual-row').remove();
+  if (event.target.matches('[data-remove-manual]')) { event.target.closest('.manual-row').remove(); syncManualEdits(); }
   if (event.target.id === 'cancel-lastfm') { lastfmController?.abort(); }
   if (event.target.id === 'forget-lastfm') { rememberedUser = ''; try { localStorage.removeItem('payola-lastfm-user'); } catch {} $('#lastfm-user').value = ''; $('#remember-lastfm').checked = false; notify('Saved username removed.'); }
 });
@@ -683,12 +692,23 @@ async function downloadCard(artist = null, style = 'value', preview = false) {
   const palette = palettes[$('#receipt-theme').value] || {};
   const color = name => palette[name] || theme.getPropertyValue(`--${name}`).trim();
   ctx.fillStyle = color('paper'); ctx.fillRect(0, 0, 1000, canvas.height); ctx.fillStyle = color('field'); ctx.fillRect(75, 65, 850, 1280 + extraHeight);
-  ['coral', 'lavender', 'mint', 'highlight', 'blue', 'pink', 'teal'].forEach((name, index) => { ctx.fillStyle = color(name); ctx.fillRect(135 + index * 104.28, 190, 105, 8); });
-  const text = (value, x, y, font = '24px monospace', ink = color('ink'), maxWidth = 865 - x) => { ctx.fillStyle = ink; ctx.font = font; ctx.fillText(value, x, y, maxWidth); };
+  ['coral', 'lavender', 'mint', 'highlight', 'blue', 'pink', 'teal'].forEach((name, index) => { ctx.fillStyle = color(name); ctx.fillRect(135 + index * 104.28, 182, 105, 8); });
+  const text = (value, x, y, font = '24px monospace', ink = color('ink'), maxWidth = 865 - x) => { ctx.fillStyle = ink; ctx.font = font; ctx.fillText(fitCanvasText(ctx, value, maxWidth), x, y); };
+  // Disclosures must remain complete; wrap measured text rather than ellipsizing.
+  const disclosure = (value, y) => {
+    ctx.font = '19px Arial'; ctx.fillStyle = color('ink');
+    let line = '';
+    for (const word of value.split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width > 730) { ctx.fillText(line, 135, y); y += 26; line = word; }
+      else line = next;
+    }
+    if (line) ctx.fillText(line, 135, y);
+  };
   const line = y => { ctx.strokeStyle = color('line'); ctx.setLineDash([7, 7]); ctx.beginPath(); ctx.moveTo(135, y); ctx.lineTo(865, y); ctx.stroke(); };
   text('YOUR PAYOLA RECIEPT', 135, 135, '22px monospace');
   if (restoredSession) text('RESTORED SESSION · PROVENANCE NOT AUTHENTICATED', 135, 170, '15px Arial');
-  text(artist ? 'Your artist.' : 'Good music.', 135, 242, '72px Georgia'); text(artist ? artist.name : 'Real impact.', 135, 322, artist ? '54px Georgia' : '72px Georgia'); line(365);
+  text(artist ? 'Your artist.' : 'Good music.', 135, 256, '72px Georgia'); text(artist ? artist.name : 'Real impact.', 135, 330, artist ? '54px Georgia' : '72px Georgia'); line(365);
   text(mode === 'lastfm' ? 'LAST.FM · RECORDED SCROBBLES' : mode === 'sample' ? 'SPOTIFY · FICTIONAL SAMPLE' : mode === 'manual' ? `${SERVICES[manualService]} · SELF-REPORTED PLAYS` : mode === 'csv' ? `${SERVICES[selectedService]} · ${youtubeActivity() ? 'MUSIC ACTIVITY' : 'CSV'} · UNPRICED` : 'SPOTIFY · IMPORTED HISTORY', 135, 415, '19px monospace');
   text(coverage(), 135, 453, '18px monospace');
   if (mode === 'lastfm') {
@@ -699,8 +719,11 @@ async function downloadCard(artist = null, style = 'value', preview = false) {
   text(hoursMetric ? (duration / 3600000).toFixed(1) : valueCard ? money(plays * RATE) : number(plays), 135, 642, '108px Arial');
   text(valueCard ? `${number(plays)} ${mode === 'lastfm' ? 'SCROBBLES' : 'PLAYS'} · USD · $3 / 1,000` : `${mode === 'manual' ? 'SELF-REPORTED' : duration == null ? 'DURATION UNKNOWN' : `${(duration / 3600000).toFixed(1)} HOURS`} · LISTENING CARD`, 135, 700, '21px monospace'); line(745);
   if (artist) {
-    [...artist.tracks.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(([name, count], index) => { text(`${index + 1}. ${name.slice(0, 35)}`, 135, 800 + index * 58, '27px Arial', color('ink'), 535); text(`${number(count)} ${mode === 'lastfm' ? 'scrobbles' : 'plays'}`, 700, 800 + index * 58, '21px monospace'); });
-  } else result.artists.slice(0, count).forEach((a, index) => { text(`${index + 1}. ${a.name.length > 32 ? `${a.name.slice(0, 31)}…` : a.name}`, 135, 800 + index * 58, '27px Arial', color('ink'), 535); text(hoursMetric ? `${(a.ms / 3600000).toFixed(1)} hrs` : valueCard ? money(a.plays * RATE) : `${number(a.plays)} ${mode === 'lastfm' ? 'scrobbles' : 'plays'}`, 700, 800 + index * 58, '24px monospace'); });
+    [...artist.tracks.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(([name, count], index) => { text(`${index + 1}. ${truncateText(name, 35)}`, 135, 800 + index * 58, '27px Arial', color('ink'), 535); text(`${number(count)} ${mode === 'lastfm' ? 'scrobbles' : 'plays'}`, 700, 800 + index * 58, '21px monospace'); });
+  } else {
+    const highlights = hoursMetric ? [...result.artists].sort((a, b) => b.ms - a.ms || a.name.localeCompare(b.name)) : result.artists;
+    highlights.slice(0, count).forEach((a, index) => { text(`${index + 1}. ${truncateText(a.name, 32)}`, 135, 800 + index * 58, '27px Arial', color('ink'), 535); text(hoursMetric ? `${(a.ms / 3600000).toFixed(1)} hrs` : valueCard ? money(a.plays * RATE) : `${number(a.plays)} ${mode === 'lastfm' ? 'scrobbles' : 'plays'}`, 700, 800 + index * 58, '24px monospace'); });
+  }
   line(980 + extraHeight);
   if (artist) text(`${(artist.plays / result.plays * 100).toFixed(1)}% of your included ${mode === 'lastfm' ? 'scrobbles' : 'plays'} · not royalty-pool share`, 135, 1020, '21px Arial');
   if (valueCard) {
@@ -708,7 +731,7 @@ async function downloadCard(artist = null, style = 'value', preview = false) {
     text('Not a fixed rate or confirmed artist take-home.', 135, 1100 + extraHeight, '23px Arial');
     text('Plan, country, contracts, eligibility not adjusted.', 135, 1140 + extraHeight, '20px Arial');
   } else if (activityLines) {
-    activityLines.forEach((value, index) => text(value, 135, 1060 + extraHeight + index * 34, '19px Arial'));
+    activityLines.forEach((value, index) => disclosure(value, 1060 + extraHeight + index * 45));
   } else { text('Your listening, not a royalty or payout statement.', 135, 1070 + extraHeight, '23px Arial'); text(mode === 'lastfm' ? 'Data from Last.fm. Duration and eligibility unknown.' : 'Only included plays from the selected source.', 135, 1110 + extraHeight, '21px Arial'); }
   if (mode === 'csv' && !activityLines) {
     text('User-provided events; service self-reported, not verified.', 135, 1140 + extraHeight, '19px Arial');
@@ -745,6 +768,7 @@ function applySession(restored, cloud = false) {
   $('#from-date').value = from; $('#to-date').value = to;
   if (mode === 'manual' && manual) {
     $('#manual-rows').innerHTML = manual.artists.map((a, i) => manualRow(a.name, a.plays, i > 0)).join('');
+    appliedManualInputs = manualInputs();
   }
   if (mode === 'lastfm') {
     $('#lastfm-form [name="from"]').value = lastfmAttribution.from;

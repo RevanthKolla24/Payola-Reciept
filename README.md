@@ -120,7 +120,7 @@ On the Receipt page, **Start your receipt collection** captures a summary in tab
 
 The collection contains at most 20 summaries, with custom titles, optional private notes, paper/midnight themes, previews, SVG downloads, editing and deletion. Summary fields include displayed source/period/totals/disclosures and up to three artist highlights; no raw events or original files. Saved receipts are not full backups and do not dismiss unsaved-history warnings. Existing explicit full-history snapshots and version 1/2 backup formats are unchanged.
 
-Storage uses owner-only verified-account documents at `payolaUsers/{uid}/receipts/{0..19}`, with version-checked transactions and empty deletion tombstones. New local Firestore rules must be reviewed and explicitly deployed before this works in production. No production rules/configuration were changed. Delete collection receipts separately from the full-history cloud snapshot before shared-account removal. There is no public gallery, background saving, named-snapshot library or automatic timeline in this increment.
+Storage uses owner-only verified-account documents at `payolaUsers/{uid}/receipts/{0..19}`, with version-checked transactions and empty deletion tombstones. The required Firestore rules were published with owner approval on December 25, 2026. Delete collection receipts separately from the full-history cloud snapshot before shared-account removal. There is no public gallery, background saving, named-snapshot library or automatic timeline in this increment.
 
 - Deterministic fictional sample receipt (clearly labeled).
 - Validated manual artist/play-count entry.
