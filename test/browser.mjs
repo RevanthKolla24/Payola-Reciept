@@ -438,7 +438,7 @@ try {
     await page.evaluate(() => {
       window.cardText = [];
       const original = CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText = function(...args) { window.cardText.push(args); return original.apply(this, args); };
+      CanvasRenderingContext2D.prototype.fillText = function(...args) { window.cardText.push([...args.slice(0, 3), this.measureText(args[0]).width]); return original.apply(this, args); };
     });
     await visitControl(page, '#share-button');
     pending = page.waitForEvent('download'); await page.locator('#share-button').click(); await pending;
@@ -446,8 +446,8 @@ try {
     assert.ok(drawn.some(([text]) => text === '1,000 plays'));
     assert.ok(drawn.some(([text]) => text === 'SELF-REPORTED · LISTENING CARD'));
     assert.ok(!drawn.some(([text]) => /scrobbles/.test(text)));
-    assert.ok(drawn.every(([, x, , maxWidth]) => x + maxWidth <= 865));
-    assert.ok(drawn.some(([text, x, , maxWidth]) => text.startsWith('1. Manual') && x + maxWidth < 700));
+    assert.ok(drawn.every(([, x, , width]) => x + width <= 865));
+    assert.ok(drawn.some(([text, x, , width]) => text.startsWith('1. Manual') && x + width < 700));
   }
   page.once('dialog', dialog => dialog.dismiss());
   await visitControl(page, '#service-picker');

@@ -1,4 +1,5 @@
 import { readWithTimeout } from './account-utils.js';
+import { textSegments as segments } from './lib.js';
 
 export const RECEIPT_SLOTS = 20;
 const limits = { title: 100, note: 500, source: 160, period: 200, amount: 80, label: 160, plays: 80, disclosure: 2000, highlights: 2000 };
@@ -58,8 +59,8 @@ export function receiptSVG(value) {
     .filter(Boolean).flatMap(line => {
       const words = line.split(/\s+/), wrapped = []; let current = '';
       for (const word of words) {
-        const points = Array.from(word);
-        if (Array.from(current).length + (current ? 1 : 0) + points.length > 52 && current) { wrapped.push(current); current = ''; }
+        const points = segments(word);
+        if (segments(current).length + (current ? 1 : 0) + points.length > 52 && current) { wrapped.push(current); current = ''; }
         for (let i = 0; i < points.length; i += 52) {
           const part = points.slice(i, i + 52).join('');
           if (i + 52 < points.length) wrapped.push(part); else current += `${current ? ' ' : ''}${part}`;

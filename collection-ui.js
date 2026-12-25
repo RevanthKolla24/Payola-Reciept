@@ -1,11 +1,15 @@
 import { createReceiptStore, validateReceipt, receiptSVG, RECEIPT_SLOTS } from './collection.js';
+import { unsavedWork } from './preservation.js';
 
 const $ = selector => document.querySelector(selector);
 export function initReceiptCollection({ captureReceipt, navigate, localBusy, run, accountBusy }) {
   let store = null, user = null, entries = null, pending = null, editing = null, generation = 0;
+  const draftDirty = () => Boolean(pending) && ($('#receipt-title').value !== pending.title || $('#receipt-note').value !== pending.note || $('#collection-theme').value !== pending.theme);
+  const syncDraft = () => unsavedWork.set('receipt', draftDirty());
   const status = text => { $('#collection-status').textContent = text; };
   const message = error => error.code === 'permission-denied' ? 'Collection access denied. Verify your email; this feature also requires the new collection rules to be released by the owner.' : error.message;
   function render() {
+    syncDraft();
     const locked = accountBusy();
     $('#keep-receipt').disabled = locked || localBusy();
     $('#keep-receipt').textContent = user ? 'Keep this receipt →' : 'Start your receipt collection →';
@@ -43,11 +47,14 @@ export function initReceiptCollection({ captureReceipt, navigate, localBusy, run
     $('#receipt-editor').querySelectorAll('input, textarea, select, button').forEach(control => { if (control.id !== 'collection-save') control.disabled = locked; });
   }
   function openEditor(receipt, entry = null) {
+    if (draftDirty()
+      && !window.confirm('Replace your unsaved receipt draft? Your edited title, note and theme will be discarded.')) return false;
     pending = structuredClone(receipt); editing = entry ? { slot: entry.slot, version: entry.version } : null;
     $('#receipt-title').value = pending.title; $('#receipt-note').value = pending.note; $('#collection-theme').value = pending.theme;
     $('#receipt-editor-heading').textContent = editing ? 'Edit your saved receipt' : 'Keep this moment';
     $('#receipt-pending-preview').textContent = `${pending.source} · ${pending.period}\n${pending.label}: ${pending.amount} · Included plays: ${pending.plays}\n${pending.highlights}\n${pending.disclosure}`;
     render();
+    return true;
   }
   function download(receipt) {
     const url = URL.createObjectURL(new Blob([receiptSVG(receipt)], { type: 'image/svg+xml' }));
@@ -65,7 +72,7 @@ export function initReceiptCollection({ captureReceipt, navigate, localBusy, run
   }
   $('#keep-receipt').addEventListener('click', () => {
     if (localBusy() || accountBusy()) return;
-    try { openEditor(validateReceipt(captureReceipt())); navigate('/account'); status('Review your receipt below. Signing in never saves it automatically.'); }
+    try { if (!openEditor(validateReceipt(captureReceipt()))) return; navigate('/account'); status('Review your receipt below. Signing in never saves it automatically.'); }
     catch (error) { status(error.message); navigate('/account'); }
   });
   $('#collection-refresh').addEventListener('click', () => execute(refresh));
@@ -73,7 +80,12 @@ export function initReceiptCollection({ captureReceipt, navigate, localBusy, run
     $('#account-action').value = 'signup'; $('#account-action').dispatchEvent(new Event('change'));
     ($('#account-connect').hidden ? $('#account-email') : $('#account-connect')).focus();
   });
-  $('#collection-cancel').addEventListener('click', () => { pending = null; editing = null; render(); status('Draft discarded. No cloud data changed.'); });
+  $('#receipt-editor').addEventListener('input', syncDraft);
+  $('#receipt-editor').addEventListener('change', syncDraft);
+  $('#collection-cancel').addEventListener('click', () => {
+    if (draftDirty() && !window.confirm('Discard your unsaved receipt title, note and theme changes?')) return;
+    pending = null; editing = null; render(); status('Draft discarded. No cloud data changed.');
+  });
   $('#receipt-editor').addEventListener('submit', event => {
     event.preventDefault();
     execute(async operation => {

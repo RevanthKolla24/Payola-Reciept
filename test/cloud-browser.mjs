@@ -81,6 +81,7 @@ try {
   assert.equal(requests.some(url => url.includes('firebase-client') || url.includes('/api/accounts')), false, 'Preparing a receipt must remain local');
   await signIn(first);
   assert.equal(await first.locator('#receipt-title').inputValue(), 'My sample collection', 'Guest draft survives sign-in');
+  assert.equal(await first.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), true, 'Guest draft stays protected after sign-in');
   assert.equal(await first.evaluate(() => Object.keys(localStorage).some(key => key.includes('/receipts/'))), false, 'Sign-in must not save receipt');
   await first.locator('#collection-refresh').click();
   await first.waitForFunction(() => !document.querySelector('#collection-save').disabled);
@@ -96,6 +97,7 @@ try {
   assert.equal(await first.locator('.collection-card h4').textContent(), 'My sample collection');
   assert.equal(await first.locator('.collection-card script').count(), 0);
   assert.equal(await first.locator('#unsaved-history').isVisible(), false, 'Sample receipts do not change preservation tracking');
+  assert.equal(await first.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), false, 'Confirmed receipt save clears draft protection');
   await first.locator('.collection-card button', { hasText: 'Rename / edit note' }).click();
   await first.locator('#receipt-title').fill('Renamed moment');
   first.once('dialog', dialog => dialog.accept());
@@ -174,6 +176,7 @@ try {
   await first.evaluate(() => window.testAuthChange({ uid: 'other-user', email: 'other@example.com', emailVerified: true }));
   await first.waitForFunction(() => !document.querySelector('#cloud-save').disabled);
   assert.equal(await first.locator('#receipt-editor').isVisible(), false, 'Account switch clears pending receipt');
+  assert.equal(await first.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), false, 'Account switch clears private draft protection');
   assert.equal(await first.locator('.collection-card').count(), 0, 'Stale collection read cannot populate new account');
   assert.match(await first.locator('#account-identity').textContent(), /other@example.com/);
   await first.evaluate(() => { window.testReadDelay = 0; window.testAuthChange({ uid: 'test-user', email: 'test@example.com', emailVerified: true }); });

@@ -70,3 +70,13 @@ test('SVG wrapping preserves Unicode code points and bounds multilingual text', 
   for (const line of lines) assert.doesNotMatch(line, /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/);
   assert.match(svg, /textLength="[\d.]+" lengthAdjust="spacingAndGlyphs"/);
 });
+
+test('SVG wrapping never splits combining marks or joined emoji', () => {
+  for (const cluster of ['e\u0301', '👩🏽‍🎤']) {
+    const title = 'a'.repeat(51) + cluster + 'b'.repeat(20);
+    const svg = receiptSVG({ ...receipt, title });
+    const lines = [...svg.matchAll(/<text\b[^>]*>(.*?)<\/text>/g)].map(match => match[1]);
+    assert.ok(lines.some(line => line.includes(cluster)));
+    assert.ok(lines.slice(1).join('').includes(title));
+  }
+});

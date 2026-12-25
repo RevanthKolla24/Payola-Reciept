@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPreservationTracker } from '../preservation.js';
+import { createPreservationTracker, createUnsavedWorkGuard } from '../preservation.js';
+
+test('unload guard keeps independent history, manual and receipt dirty sources', () => {
+  const target = new EventTarget(), guard = createUnsavedWorkGuard(target);
+  const blocked = () => !target.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  assert.equal(blocked(), false);
+  guard.set('history', true); guard.set('manual', true); guard.set('receipt', true);
+  guard.set('history', false);
+  assert.equal(blocked(), true, 'Backing up submitted history does not clear drafts');
+  guard.set('manual', false);
+  assert.equal(blocked(), true);
+  guard.set('receipt', false);
+  assert.equal(blocked(), false);
+  guard.set('manual', true); guard.set('manual', true); guard.set('manual', false);
+  assert.equal(blocked(), false, 'Repeated updates do not leave duplicate handlers');
+});
 
 test('sample/empty views never warn and cosmetic repaints preserve backup state', () => {
   const tracker = createPreservationTracker(), records = [];

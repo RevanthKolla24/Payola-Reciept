@@ -1,6 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { normalizeRecords, summarize, manualSummary, sampleRecords, escapeHTML, RATE, mergeRecords, listeningShares } from '../lib.js';
+import { truncateText, fitCanvasText } from '../lib.js';
+
+test('Unicode helpers and SVG modules load without Intl.Segmenter', () => {
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    Intl.Segmenter = undefined;
+    const { textSegments, truncateText, fitCanvasText } = await import(${JSON.stringify(new URL('../lib.js', import.meta.url).href)});
+    const { receiptSVG, EMPTY_RECEIPT } = await import(${JSON.stringify(new URL('../collection.js', import.meta.url).href)});
+    assert.deepEqual(textSegments('A🎵B'), ['A', '🎵', 'B']);
+    assert.equal(truncateText('A🎵BC', 3), 'A🎵…');
+    assert.equal(fitCanvasText({ measureText: text => ({ width: Array.from(text).length * 10 }) }, 'A🎵BC', 30), 'A🎵…');
+    const svg = receiptSVG({ ...EMPTY_RECEIPT, title: 'A🎵B', source: 'Manual', disclosure: 'Self-reported', theme: 'paper' });
+    assert.ok(svg.includes('A🎵B'));
+  `]);
+});
+
+test('card text fitting measures width and preserves complete grapheme clusters', () => {
+  const name = 'A👩🏽‍🎤e\u0301BC';
+  assert.equal(truncateText(name, 4), 'A👩🏽‍🎤e\u0301…');
+  const ctx = { measureText: value => ({ width: [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)].length * 10 }) };
+  assert.equal(fitCanvasText(ctx, name, 40), 'A👩🏽‍🎤e\u0301…');
+  assert.equal(fitCanvasText(ctx, 'Short', 100), 'Short');
+});
 
 const record = (overrides = {}) => ({ ts: '2026-05-01T23:30:00Z', ms_played: 180000, master_metadata_album_artist_name: 'An Artist', master_metadata_track_name: 'A Track', spotify_track_uri: 'spotify:track:123', ...overrides });
 

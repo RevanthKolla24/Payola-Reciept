@@ -1,4 +1,23 @@
 export const RATE = 0.003;
+const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+// Older engines retain code-point safety, but may split combining/ZWJ sequences.
+export const textSegments = value => graphemes ? Array.from(graphemes.segment(String(value)), part => part.segment) : Array.from(String(value));
+export const truncateText = (value, limit) => {
+  const parts = textSegments(value);
+  return parts.length > limit ? parts.slice(0, Math.max(0, limit - 1)).join('') + '…' : String(value);
+};
+// Fit one canvas line by measuring, never by horizontally squeezing glyphs.
+export function fitCanvasText(ctx, value, maxWidth) {
+  const parts = textSegments(value);
+  if (ctx.measureText(String(value)).width <= maxWidth) return String(value);
+  let low = 0, high = parts.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (ctx.measureText(parts.slice(0, middle).join('') + '…').width <= maxWidth) low = middle;
+    else high = middle - 1;
+  }
+  return parts.slice(0, low).join('') + '…';
+}
 export const money = value => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
 export const number = value => new Intl.NumberFormat('en-US').format(value);
 export const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

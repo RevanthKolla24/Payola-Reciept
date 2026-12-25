@@ -1,5 +1,55 @@
 # Code and UI audit — November 10, 2026
 
+## Local follow-up — November 12, 2026
+
+### Unsaved-work and compatibility follow-up
+
+- A shared, source-keyed unload guard now independently tracks history backups,
+  unsubmitted manual inputs (including before first submission), and modified
+  receipt drafts. Backing up history cannot clear another source's warning.
+- Dirty receipt discard requires confirmation. Successful save/discard and account
+  changes clear the draft guard; guest drafts still survive initial sign-in.
+- Unicode segmentation is feature-detected. Without Intl.Segmenter the app uses a
+  code-point fallback: surrogate pairs remain intact, but combining/ZWJ sequences
+  may split. No dependency or polyfill was added.
+- Package version changes are separate and preserved. No production changes or
+  real-SDK WebKit emulator revalidation are included in this follow-up.
+- Follow-up validation: 135 unit/server tests passed; syntax and whitespace checks
+  returned zero. Final browser matrix log: `/tmp/payola-guards-final-matrix.log`.
+  Chromium and Firefox passed; all five WebKit suites timed out. This follow-up
+  is therefore not a fully green browser matrix, and the timeouts remain to be
+  diagnosed. Earlier passing matrix evidence below belongs to the prior batch.
+- **December 25, 2026 WebKit recheck:** the timeouts did not reproduce. All five
+  WebKit suites passed in three runs (15 of 15): one sequential run, then two rounds
+  with the suites in parallel, each using its own server. Environment: macOS 26.5
+  arm64, Node 24.21.0, Playwright 1.65.2, WebKit 27.2 (build 2388), on the
+  uncommitted working tree. No code, test or timeout changes were made.
+  The original cause remains unknown because the `/tmp` logs no longer exist.
+  Chromium and Firefox were not rerun, so this is not a fresh 15-combination matrix.
+  The separate real-SDK WebKit emulator failure was not retested and stays open.
+
+- Manual input edits/additions/removals now show a cross-route warning that results,
+  exports and backups still use the last submitted counts. Returning inputs to
+  their submitted values clears it; restoring a session establishes a new baseline.
+- Replacing a receipt editor with modified title, note or theme now asks for
+  confirmation. Cancelling preserves the draft and does not navigate away.
+- PNG labels use measured, grapheme-safe ellipses instead of horizontally squeezed
+  glyphs; YouTube activity disclosures wrap without truncation. Hours highlights
+  are ordered by duration. SVG wrapping now also preserves combining/ZWJ clusters.
+- Added unit and browser regressions for Unicode fitting, draft cancellation and
+  replacement, manual edits/removals/reversion, and warning layout at 320/390/1440px.
+- Validation: 133 unit/server tests and syntax/whitespace checks passed. Browser
+  matrix evidence is in `/tmp/payola-followup-matrix.log`; the initial Chromium
+  export assertion relied on the removed canvas maxWidth argument and was replaced
+  with actual measured bounds. The Chromium suite then passed separately in
+  `/tmp/payola-followup-chromium.log`. The other 14 matrix combinations passed;
+  together with that rerun, all 15 combinations have passing evidence. The original
+  matrix process retains its initial Chromium failure status. Warning layout passed in
+  `/tmp/payola-followup-warning.log`.
+- No deployment, production writes, shared-project configuration or rules changes.
+  The earlier real-SDK WebKit Firestore emulator limitation remains unresolved;
+  mocked cloud suites do not resolve it.
+
 This is a local audit of candidate `9a97ed7` plus the working-tree fixes below.
 It is not a guarantee that every defect has been found or a production release approval.
 

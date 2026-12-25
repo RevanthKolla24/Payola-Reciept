@@ -113,12 +113,29 @@ try {
   assert.equal(await page.locator('#csv-guided').isEnabled(), true);
   page.once('dialog', dialog => dialog.accept());
   await visitControl(page, '[data-mode="manual"]'); await page.locator('[data-mode="manual"]').click();
+  assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), false, 'Blank manual form needs no unload warning');
   await page.locator('#manual-rows [name="artist"]').fill('First'); await page.locator('#manual-rows [name="plays"]').fill('10');
+  assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), true, 'Manual inputs are protected before first submission');
   await page.locator('#manual-add').click();
   await page.locator('#manual-rows [name="artist"]').nth(1).fill('Second'); await page.locator('#manual-rows [name="plays"]').nth(1).fill('20');
   await page.locator('#manual-form button[type="submit"]').click();
   assert.equal(await page.locator('#stat-plays').textContent(), '30');
   assert.equal(await page.locator('#stat-artists').textContent(), '2');
+  await page.locator('#manual-rows [name="plays"]').first().fill('99');
+  assert.equal(await page.locator('#manual-unapplied').isVisible(), true);
+  assert.equal(await page.locator('#stat-plays').textContent(), '30');
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `Manual edit warning at ${width}px`);
+  }
+  await page.locator('#manual-rows [name="plays"]').first().fill('10');
+  assert.equal(await page.locator('#manual-unapplied').isVisible(), false);
+  await page.locator('[data-remove-manual]').click();
+  assert.equal(await page.locator('#manual-unapplied').isVisible(), true);
+  await page.locator('#manual-add').click();
+  await page.locator('#manual-rows [name="artist"]').nth(1).fill('Second');
+  await page.locator('#manual-rows [name="plays"]').nth(1).fill('20');
+  assert.equal(await page.locator('#manual-unapplied').isVisible(), false);
   await visitControl(page, '#download-diagnostics');
   assert.equal(await page.locator('#download-diagnostics').isDisabled(), true);
   assert.match(await page.locator('#download-diagnostics').textContent(), /unavailable for manual counts/);
@@ -126,6 +143,14 @@ try {
   page.once('dialog', dialog => dialog.accept()); pending = page.waitForEvent('download'); await page.locator('#save-session').click();
   const backup = await readFile(await (await pending).path(), 'utf8');
   assert.equal(JSON.parse(backup).version, 2);
+  const unloadBlocked = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  assert.equal(await unloadBlocked(), false, 'Downloaded history clears only its own guard');
+  await visitControl(page, '#manual-form');
+  await page.locator('#manual-rows [name="plays"]').first().fill('99');
+  assert.equal(await unloadBlocked(), true, 'Unsubmitted edits are protected after backup');
+  await page.locator('#manual-rows [name="plays"]').first().fill('10');
+  assert.equal(await unloadBlocked(), false, 'Reverting edits removes their guard');
+  await visitControl(page, '#restore-session');
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#restore-session').setInputFiles({ name: 'manual.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
   await page.waitForFunction(() => document.querySelector('#manual-rows [name="artist"]').value === 'Second');

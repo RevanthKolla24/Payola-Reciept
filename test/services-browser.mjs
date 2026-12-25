@@ -14,6 +14,15 @@ try {
   page.on('request', request => { if (!request.url().startsWith(base + '/') && !request.url().startsWith('blob:')) external.push(request.url()); });
   await page.route('**/api/integrations', route => route.fulfill({ json: { lastfm: false, apple: false } }));
   page.on('dialog', dialog => dialog.accept());
+  const fallback = await browser.newPage();
+  await fallback.addInitScript(() => { Intl.Segmenter = undefined; });
+  await fallback.route('**/api/integrations', route => route.fulfill({ json: { lastfm: false, apple: false } }));
+  const fallbackErrors = [];
+  fallback.on('pageerror', error => fallbackErrors.push(error.message));
+  await fallback.goto(base + '/receipt');
+  await fallback.waitForFunction(() => /[1-9]/.test(document.querySelector('#receipt-plays').textContent));
+  assert.deepEqual(fallbackErrors, [], 'App loads without Intl.Segmenter');
+  await fallback.close();
   for (const [service, name] of Object.entries(STREAMING_SERVICES)) {
     await page.goto(base + '/import');
     if (service !== 'spotify') await page.locator('#service-picker').selectOption(service);
@@ -152,10 +161,37 @@ try {
   await visitControl(page, '#restore-session');
   await page.locator('#restore-session').setInputFiles({ name: 'controls.json', mimeType: 'application/json', buffer: Buffer.from(controls) });
   await page.waitForFunction(() => document.querySelector('#stat-plays').textContent === '1' && document.querySelector('#view-badge').textContent === 'Self-reported counts');
+  await visitControl(page, '#save-session');
+  const controlsDownload = page.waitForEvent('download');
+  await page.locator('#save-session').click(); await controlsDownload;
   await visitControl(page, '#keep-receipt');
   await page.locator('#keep-receipt').click();
   assert.equal(await page.locator('#receipt-editor').isVisible(), true);
   assert.match(await page.locator('#receipt-pending-preview').textContent(), /Artist Name/);
+  await page.locator('#receipt-note').fill('Do not lose this draft');
+  const unloadBlocked = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  assert.equal(await unloadBlocked(), true, 'Edited receipt draft protects unload after history backup');
+  page.removeAllListeners('dialog');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.locator('#collection-cancel').click();
+  assert.equal(await page.locator('#receipt-note').inputValue(), 'Do not lose this draft');
+  await visitControl(page, '#keep-receipt');
+  page.removeAllListeners('dialog');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.locator('#keep-receipt').click();
+  await visitControl(page, '#receipt-note');
+  assert.equal(await page.locator('#receipt-note').inputValue(), 'Do not lose this draft');
+  await visitControl(page, '#keep-receipt');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#keep-receipt').click();
+  assert.equal(await page.locator('#receipt-note').inputValue(), '');
+  assert.equal(await unloadBlocked(), false, 'Replacing the dirty draft clears its guard');
+  await page.locator('#receipt-note').fill('Discard with consent');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#collection-cancel').click();
+  assert.equal(await page.locator('#receipt-editor').isVisible(), false);
+  assert.equal(await unloadBlocked(), false, 'Confirmed discard clears its guard');
+  page.on('dialog', dialog => dialog.accept());
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 }); await page.goto(base + '/import');
     for (const service of Object.keys(STREAMING_SERVICES)) {
