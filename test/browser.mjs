@@ -57,7 +57,7 @@ try {
     const ctx = canvas.getContext('2d'); ctx.drawImage(image, 0, 0);
     const pixel = (x, y) => [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3);
     const logo = ctx.getImageData(785, 95, 80, 80).data;
-    return { paper: pixel(0, 0), field: pixel(80, 80), accent: pixel(140, 192), hasLogo: [...logo].some((value, i) => i % 4 !== 3 && value < 150) };
+    return { paper: pixel(0, 0), field: pixel(80, 80), accent: pixel(140, 186), hasLogo: [...logo].some((value, i) => i % 4 !== 3 && value < 150) };
   }, 'data:image/png;base64,' + brandedPNG.toString('base64'));
   assert.deepEqual(cardPixels, { paper: [249, 239, 223], field: [255, 249, 240], accent: [246, 150, 121], hasLogo: true });
   assert.match(await page.locator('.artist-panel th.rank').textContent(), /PLAY RANK/);
@@ -438,11 +438,18 @@ try {
     await page.evaluate(() => {
       window.cardText = [];
       const original = CanvasRenderingContext2D.prototype.fillText;
-      CanvasRenderingContext2D.prototype.fillText = function(...args) { window.cardText.push([...args.slice(0, 3), this.measureText(args[0]).width]); return original.apply(this, args); };
+      CanvasRenderingContext2D.prototype.fillText = function(...args) { window.cardText.push([...args.slice(0, 3), this.measureText(args[0]).width, this.measureText(args[0]).actualBoundingBoxAscent]); return original.apply(this, args); };
+      window.cardStripes = [];
+      const fillRect = CanvasRenderingContext2D.prototype.fillRect;
+      CanvasRenderingContext2D.prototype.fillRect = function(...args) { if (args[3] === 8) window.cardStripes.push(args); return fillRect.apply(this, args); };
     });
     await visitControl(page, '#share-button');
     pending = page.waitForEvent('download'); await page.locator('#share-button').click(); await pending;
     const drawn = await page.evaluate(() => window.cardText);
+    const stripes = await page.evaluate(() => window.cardStripes);
+    const headline = drawn.find(([text]) => text === 'Good music.');
+    assert.equal(new Set(stripes.map(([x]) => x)).size, 7); // Repeated passes may record each stripe again.
+    assert.ok(stripes.every(([, y, , height]) => y + height < headline[2] - headline[4]), 'Color stripe must clear the headline');
     assert.ok(drawn.some(([text]) => text === '1,000 plays'));
     assert.ok(drawn.some(([text]) => text === 'SELF-REPORTED · LISTENING CARD'));
     assert.ok(!drawn.some(([text]) => /scrobbles/.test(text)));

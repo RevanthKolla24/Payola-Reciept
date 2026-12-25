@@ -692,7 +692,7 @@ async function downloadCard(artist = null, style = 'value', preview = false) {
   const palette = palettes[$('#receipt-theme').value] || {};
   const color = name => palette[name] || theme.getPropertyValue(`--${name}`).trim();
   ctx.fillStyle = color('paper'); ctx.fillRect(0, 0, 1000, canvas.height); ctx.fillStyle = color('field'); ctx.fillRect(75, 65, 850, 1280 + extraHeight);
-  ['coral', 'lavender', 'mint', 'highlight', 'blue', 'pink', 'teal'].forEach((name, index) => { ctx.fillStyle = color(name); ctx.fillRect(135 + index * 104.28, 190, 105, 8); });
+  ['coral', 'lavender', 'mint', 'highlight', 'blue', 'pink', 'teal'].forEach((name, index) => { ctx.fillStyle = color(name); ctx.fillRect(135 + index * 104.28, 182, 105, 8); });
   const text = (value, x, y, font = '24px monospace', ink = color('ink'), maxWidth = 865 - x) => { ctx.fillStyle = ink; ctx.font = font; ctx.fillText(fitCanvasText(ctx, value, maxWidth), x, y); };
   // Disclosures must remain complete; wrap measured text rather than ellipsizing.
   const disclosure = (value, y) => {
@@ -708,7 +708,7 @@ async function downloadCard(artist = null, style = 'value', preview = false) {
   const line = y => { ctx.strokeStyle = color('line'); ctx.setLineDash([7, 7]); ctx.beginPath(); ctx.moveTo(135, y); ctx.lineTo(865, y); ctx.stroke(); };
   text('YOUR PAYOLA RECIEPT', 135, 135, '22px monospace');
   if (restoredSession) text('RESTORED SESSION · PROVENANCE NOT AUTHENTICATED', 135, 170, '15px Arial');
-  text(artist ? 'Your artist.' : 'Good music.', 135, 242, '72px Georgia'); text(artist ? artist.name : 'Real impact.', 135, 322, artist ? '54px Georgia' : '72px Georgia'); line(365);
+  text(artist ? 'Your artist.' : 'Good music.', 135, 256, '72px Georgia'); text(artist ? artist.name : 'Real impact.', 135, 330, artist ? '54px Georgia' : '72px Georgia'); line(365);
   text(mode === 'lastfm' ? 'LAST.FM · RECORDED SCROBBLES' : mode === 'sample' ? 'SPOTIFY · FICTIONAL SAMPLE' : mode === 'manual' ? `${SERVICES[manualService]} · SELF-REPORTED PLAYS` : mode === 'csv' ? `${SERVICES[selectedService]} · ${youtubeActivity() ? 'MUSIC ACTIVITY' : 'CSV'} · UNPRICED` : 'SPOTIFY · IMPORTED HISTORY', 135, 415, '19px monospace');
   text(coverage(), 135, 453, '18px monospace');
   if (mode === 'lastfm') {

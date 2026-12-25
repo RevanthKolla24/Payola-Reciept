@@ -156,6 +156,15 @@ try {
   await page.waitForFunction(() => document.querySelector('#manual-rows [name="artist"]').value === 'Second');
   assert.equal(await page.locator('#manual-rows [name="artist"]').first().inputValue(), 'Second');
   const timed = sessionText({ mode: 'import', selectedService: 'spotify', records: [{ date: '2026-01-01', timestamp: '2026-01-01T23:00:00.000Z', artist: 'Timed', track: 'Clock', ms: 3600000, supported: true }, { date: '2026-01-02', timestamp: '2026-01-02T00:00:00.000Z', artist: 'Timed', track: 'Clock', ms: 3600000, supported: true }], filters: { from: '', to: '' }, duplicates: 0 });
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const boxes = await page.evaluate(() => ['.session-compare-files label:first-child', '.session-compare-files label:last-child', '#compare-sessions', '#clear-session-comparison'].map(selector => { const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect(); return { left, right, top, bottom }; }));
+    for (let i = 0; i < boxes.length; i += 2) {
+      const [a, b] = boxes.slice(i, i + 2);
+      assert.ok(b.left - a.right >= 8 || b.top - a.bottom >= 8, `Comparison controls keep their spacing at ${width}px`);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `Comparison layout at ${width}px`);
+  }
   await page.locator('#compare-file-a').setInputFiles({ name: 'a.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
   await page.locator('#compare-file-b').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(timed) });
   await page.locator('#compare-sessions').click();
