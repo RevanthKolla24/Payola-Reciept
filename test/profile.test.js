@@ -47,6 +47,16 @@ test('profile name edits fail closed for missing profiles, email mismatches and 
   const stale = createProfileStore(sdk, {}, account, () => false);
   await assert.rejects(stale.updateNames('First', 'Last'), /Account changed/);
 });
+test('profile name edits add a missing login email without touching roles or other fields', async () => {
+  const { sdk, documents, account } = fixture();
+  const store = createProfileStore(sdk, {}, account);
+  for (const existing of [{ role: 'admin' }, { role: 'admin', email: '', custom: ['keep'] }]) {
+    documents.set('users/one', existing);
+    assert.equal((await store.read()).email, '');
+    await store.updateNames('First', 'Last');
+    assert.deepEqual(documents.get('users/one'), { ...existing, firstName: 'First', lastName: 'Last', email: account.email });
+  }
+});
 test('profile reads can time out without accepting late data', async () => {
   const { sdk, account } = fixture();
   sdk.getDocFromServer = () => new Promise(() => {});

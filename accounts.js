@@ -69,7 +69,7 @@ export function initAccounts({ capture, restore, localBusy, canSave, clearLocal,
     $('#account-refresh').hidden = !user || user.emailVerified;
     $('#account-identity').textContent = user ? `${user.email} · ${user.emailVerified ? 'verified shared account' : 'email verification required'}` : '';
     document.querySelectorAll('#accounts button').forEach(button => { button.disabled = working; });
-    $('#account-edit-form [type="submit"]').disabled = working || profile?.email !== user?.email;
+    $('#account-edit-form [type="submit"]').disabled = working || !profile || Boolean(profile.email && profile.email !== user?.email);
     document.querySelectorAll('#account-form input, #account-form select').forEach(input => { input.disabled = working; });
     document.querySelectorAll('#account-profile-form input').forEach(input => { input.disabled = working; });
     $('#account-profile-form').hidden = !user || !profileMissing;
@@ -160,7 +160,7 @@ export function initAccounts({ capture, restore, localBusy, canSave, clearLocal,
       if (versionEpoch !== epoch) return;
       profile = details; profileMissing = details.state === 'missing';
       $('#edit-first').value = details.firstName; $('#edit-last').value = details.lastName;
-      $('#account-profile-status').textContent = profileMissing ? 'Shared profile is missing. Your login works; finish setup below.' : details.email !== user.email ? 'Shared profile exists, but its email differs from your login. Contact the project owner; name editing is paused to avoid cross-app inconsistencies.' : details.state === 'incomplete' ? 'Shared profile is incomplete. Update your names below; roles and other fields stay unchanged.' : 'Shared profile exists. You can update your names below; roles and other fields stay unchanged.';
+      $('#account-profile-status').textContent = profileMissing ? 'Shared profile is missing. Your login works; finish setup below.' : details.email && details.email !== user.email ? 'Shared profile exists, but its email differs from your login. Contact the project owner; name editing is paused to avoid cross-app inconsistencies.' : !details.email ? 'Shared profile has no email saved. Save your names below to add your login email; roles and other fields stay unchanged.' : details.state === 'incomplete' ? 'Shared profile is incomplete. Update your names below; roles and other fields stay unchanged.' : 'Shared profile exists. You can update your names below; roles and other fields stay unchanged.';
     } catch (error) {
       if (versionEpoch !== epoch) return;
       profile = null;
@@ -345,8 +345,9 @@ export function initAccounts({ capture, restore, localBusy, canSave, clearLocal,
       if (!profileStore || !profile || profile.state === 'missing') throw new Error('Check shared profile setup first.');
       const target = user, targetStore = profileStore;
       const firstName = $('#edit-first').value, lastName = $('#edit-last').value;
+      const emailMissing = !profile.email;
       await targetStore.updateNames(firstName, lastName); operation.assert(); assertAccount(target);
-      $('#account-edit-status').textContent = 'Shared names saved. Roles, email, jobs and listening history were not changed.';
+      $('#account-edit-status').textContent = emailMissing ? 'Shared names saved and your login email added. Roles, jobs and listening history were not changed.' : 'Shared names saved. Roles, email, jobs and listening history were not changed.';
       // Firestore is the shared profile source; an Auth display-name update is optional.
       try { await client.authSDK.updateProfile(target, { displayName: `${firstName.trim()} ${lastName.trim()}` }); operation.assert(); assertAccount(target); }
       catch { operation.assert(); assertAccount(target); $('#account-edit-status').textContent += ' The optional display name could not be refreshed.'; }

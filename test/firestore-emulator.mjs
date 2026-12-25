@@ -63,6 +63,12 @@ try {
   await createProfileStore(sdk, boss, { uid: 'boss', email: 'boss@example.com' }).updateNames('Updated', 'Boss');
   assert.equal((await sdk.getDoc(sdk.doc(boss, 'users', 'boss'))).data().role, 'admin');
   await assertSucceeds(sdk.getDocs(sdk.query(sdk.collectionGroup(boss, 'jobs'), sdk.orderBy('createdAt', 'desc'))));
+  // A role-only profile can be completed by its owner, with only their own login email.
+  await environment.withSecurityRulesDisabled(context => sdk.setDoc(sdk.doc(context.firestore(), 'users', 'legacy'), { role: 'admin' }));
+  const legacy = user('legacy');
+  await assertFails(sdk.updateDoc(sdk.doc(legacy, 'users', 'legacy'), { firstName: 'Old', lastName: 'Admin', email: 'other@example.com' }));
+  await createProfileStore(sdk, legacy, { uid: 'legacy', email: 'legacy@example.com' }).updateNames('Old', 'Admin');
+  assert.deepEqual((await sdk.getDoc(sdk.doc(legacy, 'users', 'legacy'))).data(), { role: 'admin', firstName: 'Old', lastName: 'Admin', email: 'legacy@example.com' });
   await assertFails(sdk.updateDoc(sdk.doc(boss, 'users', 'boss'), { role: 'user' }));
   await assertFails(sdk.updateDoc(sdk.doc(boss, 'users', 'boss'), { role: sdk.deleteField() }));
   await assertFails(sdk.deleteDoc(sdk.doc(boss, 'users', 'boss')));

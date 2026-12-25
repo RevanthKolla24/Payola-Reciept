@@ -16,6 +16,10 @@ key for unrelated Google APIs or store privileged credentials in browser code.
 
 ## Review of GitHub secret-scanning alert #1 — November 5, 2026
 
+**December 25 update:** the receipt rules were published with owner approval, and
+the live rules matched this repository when read back. See `ACCOUNTS.md`. The key
+restrictions and alert were not changed.
+
 **November 10 follow-up:** the rules-equality observation below is historical.
 Current read-only inspection found that deployed rules lack the newer local
 receipt block. Receipt paths are denied by default, not exposed. Live collection

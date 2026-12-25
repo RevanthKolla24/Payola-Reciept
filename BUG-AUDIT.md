@@ -132,6 +132,8 @@ and should remain private. Test dependencies live outside the repository in
   before making per-user fairness claims.
 - Unicode wrapping preserves code points, not complete grapheme clusters. Complex
   combining/ZWJ sequences may still be broken across lines.
+- (Rules resolved December 25, 2026: receipt rules are now published; see
+  `ACCOUNTS.md`. The live app is still older than this repository.)
 - The earlier saved production evidence indicates app/rules drift and missing
   receipt-collection rules. No production state was revalidated or changed here.
   Rules, index changes, deployments and production account writes each retain their

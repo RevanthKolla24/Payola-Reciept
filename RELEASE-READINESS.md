@@ -2,6 +2,10 @@
 
 These checks authorize no commit, push, deployment, production write or account deletion.
 
+**December 25, 2026 update:** step 2 of the release sequence below is done: the
+receipt rules were published with owner approval and verified by read-back. The
+application itself is still not deployed. See `ACCOUNTS.md`.
+
 ## Read-only production review — November 10, 2026
 
 **Release remains blocked by deployed app/rules drift.** The workspace was clean

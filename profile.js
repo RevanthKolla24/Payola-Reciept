@@ -20,8 +20,10 @@ export function createProfileStore(sdk, db, account, stillCurrent = () => true, 
       await sdk.runTransaction(db, async tx => {
         guard(); const snapshot = await tx.get(ref); guard();
         if (!snapshot.exists()) throw new Error('Shared profile is missing. Check shared profile setup and finish it first.');
-        if (snapshot.data().email !== account.email) throw new Error('The shared profile email differs from your login. Name editing is paused until the project owner resolves it; no fields were changed.');
-        tx.update(ref, { firstName, lastName });
+        // Older profiles may have no email: add the login's, never replace one.
+        const { email } = profileDetails(snapshot.data());
+        if (email && email !== account.email) throw new Error('The shared profile email differs from your login. Name editing is paused until the project owner resolves it; no fields were changed.');
+        tx.update(ref, email ? { firstName, lastName } : { firstName, lastName, email: account.email });
       });
       guard();
     },

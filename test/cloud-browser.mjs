@@ -148,6 +148,23 @@ try {
   assert.deepEqual(await first.evaluate(() => {
     const p = JSON.parse(localStorage.getItem('cloud:users/test-user')); return { firstName: p.firstName, role: p.role, unrelated: p.unrelated };
   }), { firstName: 'Edited', role: 'admin', unrelated: ['preserve'] });
+  // A profile holding only a role is completed with the login email.
+  await first.evaluate(() => localStorage.setItem('cloud:users/test-user', JSON.stringify({ role: 'admin' })));
+  await first.locator('#account-profile-check').click();
+  await first.waitForFunction(() => document.querySelector('#account-profile-status').textContent.includes('no email saved'));
+  await first.locator('#edit-first').fill('Edited');
+  await first.locator('#edit-last').fill('Listener');
+  await first.locator('#account-edit-form [type="submit"]').click();
+  await first.waitForFunction(() => document.querySelector('#account-edit-status').textContent.includes('login email added'));
+  assert.deepEqual(await first.evaluate(() => JSON.parse(localStorage.getItem('cloud:users/test-user'))), { role: 'admin', firstName: 'Edited', lastName: 'Listener', email: 'test@example.com' });
+  // A successful refresh replaces an earlier collection error.
+  await first.evaluate(() => { window.testReadFailure = true; });
+  await first.locator('#collection-refresh').click();
+  await first.waitForFunction(() => document.querySelector('#collection-status').textContent.includes('Nothing new was confirmed'));
+  await first.evaluate(() => { window.testReadFailure = false; });
+  await first.waitForFunction(() => !document.querySelector('#collection-refresh').disabled);
+  await first.locator('#collection-refresh').click();
+  await first.waitForFunction(() => document.querySelector('#collection-status').textContent === 'Collection loaded.');
   // Signed-in recovery uses a fixed return URL; password change reauthenticates.
   await first.locator('#account-security-reset').click();
   await first.waitForFunction(() => document.querySelector('#accounts').getAttribute('aria-busy') === 'false');
@@ -336,7 +353,7 @@ try {
   await visitControl(signup, '#profile-last');
   await signup.locator('#profile-first').fill('New'); await signup.locator('#profile-last').fill('User');
   // Another tab finishing setup must never be overwritten, even if it has a role.
-  await signup.evaluate(() => localStorage.setItem('cloud:users/test-user', JSON.stringify({ firstName: 'Existing', role: 'admin' })));
+  await signup.evaluate(() => localStorage.setItem('cloud:users/test-user', JSON.stringify({ firstName: 'Existing', email: 'different@example.com', role: 'admin' })));
   await visitControl(signup, '#account-profile-form [type="submit"]');
   await signup.locator('#account-profile-form [type="submit"]').click();
   await signup.waitForFunction(() => document.querySelector('#account-profile-status').textContent.includes('email differs'));

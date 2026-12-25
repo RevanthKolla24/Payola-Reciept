@@ -1,6 +1,17 @@
 # Optional shared accounts — real Firebase project
 
-## Current read-only status — November 10, 2026
+## Receipt rules published — December 25, 2026
+
+With explicit owner approval, this repository's `firestore.rules` was published to
+`job-tracker-project-c4e87`. The previous live rules exactly matched commit `bb99e48`
+(November 4); the change only added the receipt block. A read-back matched the
+repository (ignoring surrounding whitespace). On the live site a verified owner
+account could open its empty collection, reading another user's receipt path was
+denied, and Job Tracker's own-jobs read still worked. Saving a real receipt was not
+tested. No indexes, account data or application code were changed. To roll back,
+publish the rules from `bb99e48`. This supersedes the November 10 rules status below.
+
+## Read-only status — November 10, 2026 (historical)
 
 The active deployed Firestore release does **not** include the local receipt rule
 block; it was last updated November 4, 2026. Receipt access is denied by default,
@@ -16,13 +27,13 @@ The historical `/tmp/payola-firebase-production-backup` directory is now empty.
 The new private `/tmp/payola-production-readonly-2026-11-10` snapshot captures
 current settings only; it cannot recover the original pre-change configuration.
 
-## Receipt collection — local, undeployed
+## Receipt collection
 
 Phase 1 adds a separate private receipt-summary collection with 20 fixed slots under `payolaUsers/{uid}/receipts/{slot}`. Verified owners alone may read/write; Job Tracker admins have no exception. Transactions enforce incrementing versions, including empty tombstones on deletion, to detect stale-device edits and prevent raw-history storage through the receipt schema. The client validates loaded summaries and rejects unknown fields; rules bound every field and slot.
 
 Drafts exist only in tab memory. Guest preparation and in-page signup do not upload; users refresh, review and confirm each save. Changing an existing account/signing out clears collection data and drafts immediately; epoch guards reject stale completions. Reads have a 12-second deadline and writes share the existing single-flight account lock. Uncertain writes require a refresh before retry. Receipt saves do not mark listening history as backed up. Deleting a snapshot does not delete receipts, and vice versa.
 
-The new local rules require an approved release before production use. No configuration, rules deployment or production data changes are included. Receipt previews/downloads use escaped text, never stored HTML; downloaded SVGs contain disclosures and no external resources.
+The receipt rules were published on December 25, 2026 (see above). Receipt previews/downloads use escaped text, never stored HTML; downloaded SVGs contain disclosures and no external resources.
 
 ## Local account expansion (not deployed)
 

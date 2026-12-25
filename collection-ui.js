@@ -62,7 +62,7 @@ export function initReceiptCollection({ captureReceipt, navigate, localBusy, run
   }
   async function refresh(operation) {
     const target = store; if (!target) throw new Error('Sign in and verify your email first.');
-    entries = null; render(); const loaded = await target.list(); operation.assert(); entries = loaded; render();
+    entries = null; render(); const loaded = await target.list(); operation.assert(); entries = loaded; render(); status('Collection loaded.');
   }
   function execute(action) {
     return run(async operation => {
